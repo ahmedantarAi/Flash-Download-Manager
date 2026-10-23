@@ -1,0 +1,26 @@
+﻿# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pytest_cache/
+.ruff_cache/
+
+# Executables, Builds & Archives (Excluded from Git)
+build/
+dist/
+FlashDownloadManager_Portable/
+*.exe
+*.pkg
+*.zip
+*.spec.bak
+
+# Local User Settings & Logs
+*.log
+settings.json
+.vscode/
+.idea/

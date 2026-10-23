@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Flash Download Manager</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand-row">
+        <span class="brand-title">FlashDM</span>
+        <span class="turbo-badge">16x</span>
+      </div>
+      <span id="status-badge" class="status-badge status-checking">Checking…</span>
+    </header>
+
+    <section class="card">
+      <div class="section-label">ACTIVE TAB</div>
+      <div id="tab-title" class="tab-title">Detecting current tab…</div>
+      <button id="download-tab-btn" class="btn btn-primary" type="button">
+        Download Current Page / Video
+      </button>
+    </section>
+
+    <section class="card">
+      <div class="section-label">DIRECT / CUSTOM URL</div>
+      <input
+        id="custom-url-input"
+        class="url-input"
+        type="url"
+        placeholder="https://example.com/file.zip"
+        autocomplete="off"
+      />
+      <button id="send-url-btn" class="btn btn-secondary" type="button">
+        Send URL to FlashDM
+      </button>
+    </section>
+
+    <footer id="feedback" class="feedback" role="status">
+      Right-click any link on a page to send it directly to FlashDM.
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

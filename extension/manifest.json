@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Flash Download Manager Integration",
+  "short_name": "FlashDM",
+  "version": "1.0.0",
+  "description": "Send download links and media directly to Flash Download Manager.",
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:6880/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Flash Download Manager"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
