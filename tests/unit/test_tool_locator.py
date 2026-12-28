@@ -1,5 +1,6 @@
 """Unit tests for tool locator and prerequisites detection."""
 
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -7,13 +8,14 @@ from idm.utils.tool_locator import (
     ToolInfo,
     ToolSource,
     ToolStatus,
+    _exe_name,
     locate_tools,
     probe_executable,
 )
 
 
 def test_probe_executable_success() -> None:
-    fake_path = Path("fake/ffmpeg.exe")
+    fake_path = Path("fake") / _exe_name("ffmpeg")
     with patch("pathlib.Path.is_file", return_value=True):
         mock_proc = MagicMock()
         mock_proc.returncode = 0
@@ -24,7 +26,7 @@ def test_probe_executable_success() -> None:
 
 
 def test_probe_executable_timeout() -> None:
-    fake_path = Path("fake/ffmpeg.exe")
+    fake_path = Path("fake") / _exe_name("ffmpeg")
     with patch("pathlib.Path.is_file", return_value=True):
         with patch("subprocess.run", side_effect=TimeoutError):
             ver = probe_executable(fake_path)
@@ -34,8 +36,8 @@ def test_probe_executable_timeout() -> None:
 def test_locate_tools_colocated_and_ffmpeg_location(tmp_path: Path) -> None:
     ff_bin = tmp_path / "bin"
     ff_bin.mkdir()
-    ffmpeg_exe = ff_bin / "ffmpeg.exe"
-    ffprobe_exe = ff_bin / "ffprobe.exe"
+    ffmpeg_exe = ff_bin / _exe_name("ffmpeg")
+    ffprobe_exe = ff_bin / _exe_name("ffprobe")
     ffmpeg_exe.write_text("dummy")
     ffprobe_exe.write_text("dummy")
 
@@ -62,7 +64,7 @@ def test_tool_status_warnings_and_location() -> None:
 
 
 def test_probe_aria2c_version_parsing() -> None:
-    fake_path = Path("fake/aria2c.exe")
+    fake_path = Path("fake") / _exe_name("aria2c")
     with patch("pathlib.Path.is_file", return_value=True):
         mock_proc = MagicMock()
         mock_proc.returncode = 0
@@ -77,7 +79,7 @@ def test_probe_aria2c_version_parsing() -> None:
 
 def test_locate_tools_aria2c_in_project_root_and_venv(tmp_path: Path) -> None:
     # 1. Discover aria2c in project root
-    aria2_exe = tmp_path / "aria2c.exe"
+    aria2_exe = tmp_path / _exe_name("aria2c")
     aria2_exe.write_text("dummy")
 
     def fake_probe(p: Path, args: tuple[str, ...] = ("-version",)) -> str | None:
@@ -93,11 +95,12 @@ def test_locate_tools_aria2c_in_project_root_and_venv(tmp_path: Path) -> None:
         assert status.aria2c.source == ToolSource.BUNDLED
         assert status.aria2c_location == str(aria2_exe)
 
-    # 2. Discover aria2c in local .venv/Scripts directory
+    # 2. Discover aria2c in local .venv/Scripts (Windows) or .venv/bin (POSIX) directory
     aria2_exe.unlink()
-    venv_scripts = tmp_path / ".venv" / "Scripts"
-    venv_scripts.mkdir(parents=True)
-    venv_aria2 = venv_scripts / "aria2c.exe"
+    venv_subdir = "Scripts" if os.name == "nt" else "bin"
+    venv_bin = tmp_path / ".venv" / venv_subdir
+    venv_bin.mkdir(parents=True)
+    venv_aria2 = venv_bin / _exe_name("aria2c")
     venv_aria2.write_text("dummy")
 
     with patch("idm.utils.tool_locator.probe_executable", side_effect=fake_probe):

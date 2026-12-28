@@ -1,3 +1,3 @@
-"""IDM For Me - Desktop Media Downloader."""
+"""Flash Download Manager (FlashDM) — High-Speed Desktop Transfer Suite."""
 
-__version__ = "1.0.0"
+__version__ = "3.0.0"

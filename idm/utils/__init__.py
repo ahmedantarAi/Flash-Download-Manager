@@ -1,1 +1,1 @@
-"""Utility modules for IDM For Me."""
+"""Utility modules for Flash Download Manager (FlashDM)."""

@@ -2,6 +2,8 @@
 
 from typing import Final
 
+from idm import __version__
+
 APP_NAME: Final[str] = "FlashDownloadManager"
 APP_DISPLAY_NAME: Final[str] = "Flash Download Manager"
 APP_SHORT_NAME: Final[str] = "FlashDM"
@@ -27,11 +29,11 @@ CLIPBOARD_POLL_INTERVAL_MS: Final[int] = 1000
 SHUTDOWN_COUNTDOWN_S: Final[int] = 60
 DEFAULT_BRIDGE_HOST: Final[str] = "127.0.0.1"
 DEFAULT_BRIDGE_PORT: Final[int] = 6880
-APP_VERSION: Final[str] = "3.0"
+APP_VERSION: Final[str] = __version__
 TOOL_PROBE_TIMEOUT_S: Final[float] = 5.0
 SHUTDOWN_JOIN_TIMEOUT_S: Final[float] = 5.0
 MAX_FILENAME_LEN: Final[int] = 180                      # chars, before extension handling
 USER_AGENT: Final[str] = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/130.0 Safari/537.36 FlashDownloadManager/3.0"
+    f"Chrome/130.0 Safari/537.36 FlashDownloadManager/{APP_VERSION}"
 )

@@ -1,3 +1,5 @@
+> **Archival Notice (v1.0 Historical Specification):** This document is the original v1.0 ("IDM For Me") implementation blueprint retained for historical reference. The current **v3.0.0 Flash Download Manager (FlashDM)** codebase has evolved beyond this spec and includes the authenticated local HTTP bridge (`idm/core/bridge.py`), Chrome Manifest V3 extension (`extension/`), 16x Turbo `aria2c` segmented engine (`idm/core/segmented_engine.py`), and additional UI widgets (`queue_panel.py`, `sidebar.py`, `playlist_dialog.py`, `shutdown_dialog.py`). YouTube engine tests live at `tests/unit/test_youtube_engine.py` (rather than `tests/integration/test_youtube_engine.py`). See [README.md](README.md) for current usage and build instructions.
+
 # IDM For Me — Implementation Specification (`ARCHITECTURE.md`)
 
 > **Audience:** the Senior Software Engineer / coding agent building this application from scratch.
@@ -77,12 +79,12 @@ IDM For Me/
     │   ├── test_tool_locator.py
     │   ├── test_ytdlp_errors.py
     │   ├── test_url_tools.py
-    │   └── test_settings_store.py
+    │   ├── test_settings_store.py
+    │   └── test_youtube_engine.py   # unit & mocked tests (+ @pytest.mark.network test)
     └── integration/
         ├── local_http_server.py  # Fixture: threaded HTTP server supporting Range / no-Content-Length / drop-after-N
         ├── test_direct_engine.py
-        ├── test_manager.py
-        └── test_youtube_engine.py   # marked @pytest.mark.network (skipped by default)
+        └── test_manager.py
 ```
 
 ### A.1 Module Responsibilities & Interfaces

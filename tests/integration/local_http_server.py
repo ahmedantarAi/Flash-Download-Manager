@@ -97,7 +97,7 @@ class LocalTestHandler(BaseHTTPRequestHandler):
             self._handle_range_or_full()
             return
 
-        if path == "/file.bin":
+        if path in ("/file.bin", "/archive.bin"):
             self._handle_range_or_full()
             return
 
@@ -118,9 +118,13 @@ class LocalTestHandler(BaseHTTPRequestHandler):
                 start = int(m.group(1))
                 end = int(m.group(2)) if m.group(2) else len(TEST_PAYLOAD) - 1
                 if start >= len(TEST_PAYLOAD):
+                    err_body = b"416 Range Not Satisfiable"
                     self.send_response(416)
                     self.send_header("Content-Range", f"bytes */{len(TEST_PAYLOAD)}")
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(err_body)))
                     self.end_headers()
+                    self.wfile.write(err_body)
                     return
 
                 data = TEST_PAYLOAD[start : end + 1]

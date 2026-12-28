@@ -159,3 +159,45 @@ body {
   line-height: 1.4;
   padding: 2px 2px 0;
 }
+
+.section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.token-row {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-compact {
+  width: auto;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.token-status {
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.token-configured {
+  color: var(--status-ok);
+}
+
+.token-missing {
+  color: var(--status-warn);
+}
+
+.helper-text {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.helper-text code {
+  font-family: Consolas, monospace;
+  color: var(--text-main);
+}

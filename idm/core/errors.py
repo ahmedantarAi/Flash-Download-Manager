@@ -1,4 +1,4 @@
-"""Error codes and exception hierarchy for IDM For Me."""
+"""Error codes and exception hierarchy for Flash Download Manager (FlashDM)."""
 
 from __future__ import annotations
 

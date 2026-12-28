@@ -56,6 +56,27 @@ def test_out_of_range_resolution_defaults(tmp_path: Path) -> None:
     assert loaded.mode == "video"
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"chunk_size": null, "download_dir": null}',
+        '{"chunk_size": "1048576", "download_dir": 12345}',
+        '{"chunk_size": true, "download_dir": ""}',
+        '{"chunk_size": false, "download_dir": "   "}',
+        '{"chunk_size": 1024, "speed_limit_bps": true}',
+    ],
+)
+def test_malformed_field_types_fallback_to_defaults(tmp_path: Path, payload: str) -> None:
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(payload, encoding="utf-8")
+
+    defaults = Settings()
+    loaded = SettingsStore(settings_file).load()
+    assert loaded.chunk_size == defaults.chunk_size
+    assert loaded.download_dir == defaults.download_dir
+    assert loaded.speed_limit_bps == defaults.speed_limit_bps
+
+
 def test_app_branding_constants_and_legacy_migration(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

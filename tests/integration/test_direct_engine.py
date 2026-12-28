@@ -255,3 +255,79 @@ def test_direct_download_pause_and_resume(
     assert out_file.is_file()
     assert not parts[0].exists()
     assert _sha256(out_file.read_bytes()) == _sha256(TEST_PAYLOAD)
+
+
+def test_direct_download_resume_http_416_already_complete(
+    local_server: LocalHttpServer, tmp_path: Path
+) -> None:
+    """Resuming when .part already has all bytes gets HTTP 416 and finalizes without corruption."""
+    part_file = tmp_path / "archive.bin.part"
+    part_file.write_bytes(TEST_PAYLOAD)
+
+    events: list[DownloadEvent] = []
+    req = DownloadRequest(
+        url=f"{local_server.base_url}/archive.bin",
+        destination=tmp_path,
+        mode=DownloadMode.DIRECT,
+    )
+    engine = DirectEngine(req, events.append, CancelToken(), DUMMY_TOOLS, chunk_size=1024 * 1024)
+    out_file = engine.run()
+
+    assert out_file.is_file()
+    assert out_file.name == "archive.bin"
+    assert not part_file.exists()
+    assert out_file.stat().st_size == len(TEST_PAYLOAD)
+    assert _sha256(out_file.read_bytes()) == _sha256(TEST_PAYLOAD)
+
+
+def test_direct_download_resume_http_416_oversized_part_restarts(
+    local_server: LocalHttpServer, tmp_path: Path
+) -> None:
+    """Resuming an oversized/stale .part (> total) gets HTTP 416, truncates, and restarts from 0."""
+    part_file = tmp_path / "archive.bin.part"
+    part_file.write_bytes(TEST_PAYLOAD + b"stale-extra-bytes")
+
+    events: list[DownloadEvent] = []
+    req = DownloadRequest(
+        url=f"{local_server.base_url}/archive.bin",
+        destination=tmp_path,
+        mode=DownloadMode.DIRECT,
+    )
+    engine = DirectEngine(req, events.append, CancelToken(), DUMMY_TOOLS, chunk_size=1024 * 1024)
+    out_file = engine.run()
+
+    assert out_file.is_file()
+    assert out_file.name == "archive.bin"
+    assert not part_file.exists()
+    assert _sha256(out_file.read_bytes()) == _sha256(TEST_PAYLOAD)
+
+
+def test_direct_download_reconnect_http_416_complete_does_not_append_error_body(
+    local_server: LocalHttpServer, tmp_path: Path
+) -> None:
+    """_reconnect() receiving HTTP 416 when have == total returns (None, True) without corrupting .part."""
+    import requests as req_lib
+
+    part_file = tmp_path / "file.bin.part"
+    part_file.write_bytes(TEST_PAYLOAD)
+
+    req = DownloadRequest(
+        url=f"{local_server.base_url}/file.bin",
+        destination=tmp_path,
+        mode=DownloadMode.DIRECT,
+    )
+    engine = DirectEngine(req, lambda _e: None, CancelToken(), DUMMY_TOOLS)
+    engine._total = len(TEST_PAYLOAD)
+
+    with req_lib.Session() as session:
+        resp, resuming = engine._reconnect(
+            session,
+            f"{local_server.base_url}/file.bin",
+            part_file,
+            accept_ranges=True,
+            validator=None,
+        )
+
+    assert resp is None
+    assert resuming is True
+    assert part_file.stat().st_size == len(TEST_PAYLOAD)

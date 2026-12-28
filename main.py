@@ -9,7 +9,11 @@ import sys
 from pathlib import Path
 
 from idm.config import APP_DISPLAY_NAME, APP_SHORT_NAME
-from idm.core.bridge import HttpBridge
+from idm.core.bridge import (
+    HttpBridge,
+    default_bridge_token_path,
+    load_or_create_bridge_token,
+)
 from idm.core.manager import DownloadManager
 from idm.gui.app_window import AppWindow
 from idm.gui.controller import AppController
@@ -31,21 +35,25 @@ def main() -> int:
     configure_logging(debug="--debug" in sys.argv)
     logger.info("Starting %s (%s)...", APP_DISPLAY_NAME, APP_SHORT_NAME)
 
+    app_root = Path(__file__).resolve().parent
     store = SettingsStore()
     settings = store.load()
 
     tools = locate_tools(
         settings.ffmpeg_path,
-        app_root=Path(__file__).resolve().parent,
+        app_root=app_root,
         aria2c_override=settings.aria2c_path,
     )
 
     manager = DownloadManager(tools, settings)
 
     window = AppWindow()
-    controller = AppController(window, manager, store, settings, tools)
-    bridge = HttpBridge(on_download=controller.enqueue_from_bridge)
-    bridge.start()
+    controller = AppController(window, manager, store, settings, tools, app_root=app_root)
+    token_path = default_bridge_token_path()
+    bridge_token = load_or_create_bridge_token(token_path)
+    bridge = HttpBridge(on_download=controller.enqueue_from_bridge, token=bridge_token)
+    if bridge.start():
+        logger.info("Browser extension auth token file: %s", token_path)
     controller.set_bridge(bridge)
 
     window.bind_controller(controller)

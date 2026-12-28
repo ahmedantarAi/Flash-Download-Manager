@@ -10,6 +10,7 @@ import glob
 import logging
 import os
 import random
+import threading
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -58,6 +59,7 @@ from idm.utils.url_tools import (
 
 logger = logging.getLogger(__name__)
 
+_PATH_LOCK: Final[threading.Lock] = threading.Lock()
 _T = TypeVar("_T")
 
 DEFAULT_OUTTMPL: Final[str] = "%(title).150B [%(id)s].%(ext)s"
@@ -286,10 +288,13 @@ class YouTubeEngine(BaseEngine):
         if not self.tools.aria2c.path:
             return
         aria2_dir = str(self.tools.aria2c.path.parent)
-        current_path = os.environ.get("PATH", "")
-        parts = current_path.split(os.pathsep) if current_path else []
-        if aria2_dir not in parts:
-            os.environ["PATH"] = f"{aria2_dir}{os.pathsep}{current_path}" if current_path else aria2_dir
+        with _PATH_LOCK:
+            current_path = os.environ.get("PATH", "")
+            parts = current_path.split(os.pathsep) if current_path else []
+            if aria2_dir not in parts:
+                os.environ["PATH"] = (
+                    f"{aria2_dir}{os.pathsep}{current_path}" if current_path else aria2_dir
+                )
 
     def _base_opts(self) -> dict[str, Any]:
         opts: dict[str, Any] = {

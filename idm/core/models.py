@@ -1,4 +1,4 @@
-"""Data contracts, models, and enums for IDM For Me."""
+"""Data contracts, models, and enums for Flash Download Manager (FlashDM)."""
 
 from __future__ import annotations
 
