@@ -67,9 +67,11 @@ class AppController:
         tools: ToolStatus,
         *,
         confirm_cancel: Callable[[], bool] | None = None,
+        confirm_bridge_download: Callable[[BridgeDownloadRequested], bool] | None = None,
         shutdown_executor: Callable[[], None] | None = None,
         shutdown_aborter: Callable[[], None] | None = None,
         bridge: HttpBridge | None = None,
+        app_root: Path | None = None,
     ) -> None:
         self._window = window
         self._manager = manager
@@ -77,8 +79,12 @@ class AppController:
         self._settings = settings
         self._tools = tools
         self._bridge = bridge
+        self._app_root = (
+            app_root if app_root is not None else Path(__file__).resolve().parent.parent.parent
+        )
 
         self._confirm_cancel = confirm_cancel
+        self._confirm_bridge_download = confirm_bridge_download
         self._shutdown_executor = shutdown_executor or self._default_shutdown_os
         self._shutdown_aborter = shutdown_aborter or self._default_abort_shutdown_os
 
@@ -98,7 +104,12 @@ class AppController:
             except Exception:
                 pass
 
-        dest_path = Path(self._settings.download_dir)
+        raw_download_dir = self._settings.download_dir
+        dest_path = (
+            Path(raw_download_dir)
+            if isinstance(raw_download_dir, str) and raw_download_dir.strip()
+            else Path.home() / "Downloads"
+        )
         self._window.destination_panel.set_path(dest_path)
 
         mode = DownloadMode(self._settings.mode)
@@ -401,14 +412,8 @@ class AppController:
         self._save_settings()
 
     def on_url_changed(self, text: str) -> None:
-        """Clear cached playlist selection when URL changes and suggest mode if obvious."""
+        """Clear cached playlist selection when URL changes."""
         self._selected_playlist_items = None
-        if self._state != UiState.IDLE:
-            return
-        cleaned = normalize_url(text)
-        suggested = suggest_mode(cleaned)
-        if suggested and suggested != self._window.mode_panel.get_mode():
-            pass
 
     # --------------------------------------------------- Clipboard URL Sniffer
 
@@ -464,7 +469,7 @@ class AppController:
         def recheck_worker() -> None:
             updated = locate_tools(
                 self._settings.ffmpeg_path,
-                app_root=Path("."),
+                app_root=self._app_root,
                 aria2c_override=self._settings.aria2c_path,
             )
             self._manager.events.put_nowait(ToolsUpdated(status=updated))
@@ -535,12 +540,30 @@ class AppController:
             return
 
         if isinstance(msg, BridgeDownloadRequested):
-            if hasattr(self._window.url_panel, "set_url"):
-                self._window.url_panel.set_url(msg.url)
-            else:
-                self._window.url_panel.url = msg.url  # type: ignore
+            cleaned_url = normalize_url(msg.url)
+            if not is_valid_http_url(cleaned_url):
+                self._window.status_bar.set_status(
+                    "Ignored invalid download URL from browser extension.",
+                    StatusSeverity.WARNING,
+                )
+                return
 
-            suggested = suggest_mode(msg.url)
+            if (
+                self._confirm_bridge_download is not None
+                and not self._confirm_bridge_download(msg)
+            ):
+                self._window.status_bar.set_status(
+                    "Browser extension download declined.",
+                    StatusSeverity.INFO,
+                )
+                return
+
+            if hasattr(self._window.url_panel, "set_url"):
+                self._window.url_panel.set_url(cleaned_url)
+            else:
+                self._window.url_panel.url = cleaned_url  # type: ignore
+
+            suggested = suggest_mode(cleaned_url)
             if suggested and self._state == UiState.IDLE:
                 self._window.mode_panel.set_mode(suggested)
                 self._window.options_panel.show_for_mode(suggested)
@@ -549,7 +572,7 @@ class AppController:
             if msg.title and hasattr(self._window.progress_panel, "set_title"):
                 self._window.progress_panel.set_title(msg.title)
             self._window.status_bar.set_status(
-                f"Enqueued from browser extension: {msg.title or msg.url}",
+                f"Enqueued from browser extension: {msg.title or cleaned_url}",
                 StatusSeverity.INFO,
             )
             return
@@ -731,17 +754,25 @@ class AppController:
 
     @staticmethod
     def _default_shutdown_os() -> None:
-        if os.name == "nt":
-            subprocess.Popen(["shutdown", "/s", "/t", "60"])
-        else:
-            subprocess.Popen(["shutdown", "-h", "+1"])
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            if os.name == "nt":
+                subprocess.Popen(["shutdown", "/s", "/t", "0"], creationflags=creationflags)
+            else:
+                subprocess.Popen(["shutdown", "-h", "now"])
+        except OSError as exc:
+            logger.error("Failed to execute automatic system shutdown: %s", exc)
 
     @staticmethod
     def _default_abort_shutdown_os() -> None:
-        if os.name == "nt":
-            subprocess.Popen(["shutdown", "/a"])
-        else:
-            subprocess.Popen(["shutdown", "-c"])
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            if os.name == "nt":
+                subprocess.Popen(["shutdown", "/a"], creationflags=creationflags)
+            else:
+                subprocess.Popen(["shutdown", "-c"])
+        except OSError as exc:
+            logger.debug("Failed to abort pending OS shutdown: %s", exc)
 
     # ----------------------------------------------------------------- Closing
 

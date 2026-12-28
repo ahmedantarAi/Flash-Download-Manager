@@ -1,1 +1,1 @@
-"""GUI widgets for IDM For Me."""
+"""GUI widgets for Flash Download Manager (FlashDM)."""

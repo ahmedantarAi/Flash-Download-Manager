@@ -83,9 +83,11 @@ class ShutdownCountdownDialog(ctk.CTkToplevel):
             return
         self._remaining -= 1
         if self._remaining <= 0:
+            self._aborted = True
             if self._on_confirm:
                 self._on_confirm()
-            self.destroy()
+            if self.winfo_exists():
+                self.destroy()
             return
         self._countdown_lbl.configure(
             text=f"Shutting down PC in {self._remaining} seconds…"

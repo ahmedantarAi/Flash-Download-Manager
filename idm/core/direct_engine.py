@@ -61,6 +61,14 @@ def _parse_content_range_total(header: str) -> tuple[int, int | None] | None:
     return start, total
 
 
+def _parse_unsatisfiable_content_range(header: str) -> int | None:
+    """Parse ``Content-Range: bytes */<total>`` from an HTTP 416 response."""
+    m = re.match(r"bytes\s+\*/(\d+)", header.strip(), re.IGNORECASE)
+    if not m:
+        return None
+    return int(m.group(1))
+
+
 class DirectEngine(BaseEngine):
     """Downloads arbitrary direct links using chunked streaming, range resumption, and retries."""
 
@@ -208,6 +216,41 @@ class DirectEngine(BaseEngine):
                     if self._total is None and (
                         final_path is None or part is None or attempt == 0
                     ):
+                        # Handle 416 Range Not Satisfiable when resuming from a .part file
+                        if resp.status_code == 416 and part is not None and final_path is not None:
+                            unsat_total = _parse_unsatisfiable_content_range(
+                                resp.headers.get("Content-Range", "")
+                            )
+                            resp.close()
+                            resp = None
+                            if unsat_total is not None and initial_existing_bytes == unsat_total:
+                                self._total = unsat_total
+                                self._downloaded = initial_existing_bytes
+                                self._tracker.reset(initial_existing_bytes)
+                                self._emit_metadata(
+                                    MediaInfo(title=final_path.name, filename=final_path.name)
+                                )
+                                self._emit_state(TaskState.DOWNLOADING, Stage.DOWNLOADING)
+                                final_snap = self._tracker.update(self._downloaded, self._total)
+                                self._emit_progress(final_snap, Stage.DOWNLOADING, force=True)
+                                break
+
+                            # Stale or oversized .part file; truncate and restart from byte 0
+                            try:
+                                part.write_bytes(b"")
+                            except OSError:
+                                pass
+                            initial_existing_bytes = 0
+                            self._downloaded = 0
+                            self._total = None
+                            resuming = False
+                            resp = session.get(
+                                final_url,
+                                stream=True,
+                                timeout=(self._connect_timeout_s, self._read_timeout_s),
+                                allow_redirects=True,
+                            )
+
                         # Handle 206 Partial Content when resuming from a .part file
                         if resp.status_code == 206 and part is not None and final_path is not None:
                             cr_info = _parse_content_range_total(
@@ -358,6 +401,11 @@ class DirectEngine(BaseEngine):
                             self._emit_state(TaskState.DOWNLOADING, Stage.DOWNLOADING)
 
                     assert part is not None
+                    if resp is None:
+                        final_snap = self._tracker.update(self._downloaded, self._total)
+                        self._emit_progress(final_snap, Stage.DOWNLOADING, force=True)
+                        break
+
                     self._stream_to_part(resp, part, mode="ab" if resuming else "wb")
 
                     # Check integrity if Content-Length was known
@@ -380,6 +428,10 @@ class DirectEngine(BaseEngine):
                     resp, resuming = self._reconnect(
                         session, final_url, part, accept_ranges, validator
                     )
+                    if resp is None:
+                        final_snap = self._tracker.update(self._downloaded, self._total)
+                        self._emit_progress(final_snap, Stage.DOWNLOADING, force=True)
+                        break
                 except (
                     requests.exceptions.RequestException,
                     ProtocolError,
@@ -421,6 +473,10 @@ class DirectEngine(BaseEngine):
                     resp, resuming = self._reconnect(
                         session, final_url, part, accept_ranges, validator
                     )
+                    if resp is None:
+                        final_snap = self._tracker.update(self._downloaded, self._total)
+                        self._emit_progress(final_snap, Stage.DOWNLOADING, force=True)
+                        break
 
             assert part is not None
             assert final_path is not None
@@ -516,7 +572,7 @@ class DirectEngine(BaseEngine):
         part: Path | None,
         accept_ranges: bool,
         validator: str | None,
-    ) -> tuple[requests.Response, bool]:
+    ) -> tuple[requests.Response | None, bool]:
         have = part.stat().st_size if (part and part.exists()) else 0
         if accept_ranges and have > 0 and self._total is not None:
             headers = {"Range": f"bytes={have}-"}
@@ -537,8 +593,32 @@ class DirectEngine(BaseEngine):
                     return resp, True
 
             if resp.status_code == 416:
-                if have == self._total:
-                    return resp, True
+                unsat_total = _parse_unsatisfiable_content_range(
+                    resp.headers.get("Content-Range", "")
+                )
+                resp.close()
+                expected_total = unsat_total if unsat_total is not None else self._total
+                if expected_total is not None and have == expected_total:
+                    self._total = expected_total
+                    self._downloaded = have
+                    self._tracker.reset(have)
+                    return None, True
+
+                # Oversized/stale .part file or changed remote size; restart from byte 0
+                if part and part.exists():
+                    try:
+                        part.write_bytes(b"")
+                    except OSError:
+                        pass
+                resp = session.get(
+                    url,
+                    stream=True,
+                    timeout=(self._connect_timeout_s, self._read_timeout_s),
+                )
+                self._check_http_status(resp)
+                self._downloaded = 0
+                self._tracker.reset(0)
+                return resp, False
 
             # If server ignored range (200) or mismatch, restart from beginning
             self._check_http_status(resp)

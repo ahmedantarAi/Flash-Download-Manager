@@ -109,22 +109,38 @@ class SettingsStore:
         filtered = {k: v for k, v in data.items() if k in valid_field_names}
 
         # Validate specific constraints
+        if "download_dir" in filtered and (
+            not isinstance(filtered["download_dir"], str) or not filtered["download_dir"].strip()
+        ):
+            filtered["download_dir"] = defaults.download_dir
         if "mode" in filtered and filtered["mode"] not in _VALID_MODES:
             filtered["mode"] = defaults.mode
-        if "resolution" in filtered and filtered["resolution"] not in _VALID_RESOLUTIONS:
+        if "resolution" in filtered and (
+            isinstance(filtered["resolution"], bool)
+            or filtered["resolution"] not in _VALID_RESOLUTIONS
+        ):
             filtered["resolution"] = defaults.resolution
-        if "fps" in filtered and filtered["fps"] not in _VALID_FPS:
+        if "fps" in filtered and (
+            isinstance(filtered["fps"], bool) or filtered["fps"] not in _VALID_FPS
+        ):
             filtered["fps"] = defaults.fps
         if "container" in filtered and filtered["container"] not in _VALID_CONTAINERS:
             filtered["container"] = defaults.container
-        if "mp3_bitrate" in filtered and filtered["mp3_bitrate"] not in _VALID_BITRATES:
+        if "mp3_bitrate" in filtered and (
+            isinstance(filtered["mp3_bitrate"], bool)
+            or filtered["mp3_bitrate"] not in _VALID_BITRATES
+        ):
             filtered["mp3_bitrate"] = defaults.mp3_bitrate
-        if "chunk_size" in filtered and not (
-            256 * 1024 <= filtered["chunk_size"] <= 16 * 1024 * 1024
+        if "chunk_size" in filtered and (
+            not isinstance(filtered["chunk_size"], int)
+            or isinstance(filtered["chunk_size"], bool)
+            or not (256 * 1024 <= filtered["chunk_size"] <= 16 * 1024 * 1024)
         ):
             filtered["chunk_size"] = defaults.chunk_size
         if "speed_limit_bps" in filtered and (
-            not isinstance(filtered["speed_limit_bps"], int) or filtered["speed_limit_bps"] < 0
+            not isinstance(filtered["speed_limit_bps"], int)
+            or isinstance(filtered["speed_limit_bps"], bool)
+            or filtered["speed_limit_bps"] < 0
         ):
             filtered["speed_limit_bps"] = defaults.speed_limit_bps
         if "download_subtitles" in filtered and not isinstance(
@@ -137,6 +153,16 @@ class SettingsStore:
             filtered["shutdown_when_done"] = defaults.shutdown_when_done
         if "turbo_enabled" in filtered and not isinstance(filtered["turbo_enabled"], bool):
             filtered["turbo_enabled"] = defaults.turbo_enabled
+        for opt_str_field in (
+            "ffmpeg_path",
+            "cookies_from_browser",
+            "window_geometry",
+            "aria2c_path",
+        ):
+            if opt_str_field in filtered and filtered[opt_str_field] is not None and not isinstance(
+                filtered[opt_str_field], str
+            ):
+                filtered[opt_str_field] = getattr(defaults, opt_str_field)
 
         try:
             return Settings(**filtered)

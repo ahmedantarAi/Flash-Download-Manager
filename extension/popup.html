@@ -37,6 +37,28 @@
       </button>
     </section>
 
+    <section class="card">
+      <div class="section-row">
+        <span class="section-label">BRIDGE AUTH TOKEN</span>
+        <span id="token-status" class="token-status token-missing">Not set</span>
+      </div>
+      <div class="token-row">
+        <input
+          id="bridge-token-input"
+          class="url-input"
+          type="password"
+          placeholder="Paste token from bridge_token file"
+          autocomplete="off"
+        />
+        <button id="save-token-btn" class="btn btn-secondary btn-compact" type="button">
+          Save
+        </button>
+      </div>
+      <div class="helper-text">
+        Located in FlashDM's config folder (<code>bridge_token</code>). Sent via <code>X-FlashDM-Token</code>.
+      </div>
+    </section>
+
     <footer id="feedback" class="feedback" role="status">
       Right-click any link on a page to send it directly to FlashDM.
     </footer>

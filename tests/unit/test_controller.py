@@ -438,3 +438,85 @@ def test_controller_pause_resume_and_auto_shutdown(tmp_path: Path) -> None:
 
     ctrl.abort_system_shutdown()
     assert shutdown_aborted is True
+
+
+def test_controller_default_shutdown_no_double_delay_and_handles_oserror(
+    monkeypatch: Any,
+) -> None:
+    import os
+    import subprocess
+
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def fake_popen(cmd: list[str], **kwargs: Any) -> object:
+        calls.append((cmd, kwargs))
+        return object()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+
+    AppController._default_shutdown_os()
+    assert len(calls) == 1
+    cmd, kwargs = calls[0]
+    if os.name == "nt":
+        assert cmd == ["shutdown", "/s", "/t", "0"]
+        assert kwargs.get("creationflags") == subprocess.CREATE_NO_WINDOW
+    else:
+        assert cmd == ["shutdown", "-h", "now"]
+
+    def failing_popen(_cmd: list[str], **_kwargs: Any) -> object:
+        raise OSError("shutdown binary unavailable")
+
+    monkeypatch.setattr(subprocess, "Popen", failing_popen)
+    # Must not raise
+    AppController._default_shutdown_os()
+    AppController._default_abort_shutdown_os()
+
+
+def test_controller_recheck_tools_uses_app_root(monkeypatch: Any, tmp_path: Path) -> None:
+    import queue
+
+    win = FakeAppWindow(tmp_path)
+    mgr = FakeManager()
+    mgr.events = queue.Queue()  # type: ignore[attr-defined]
+    store = SettingsStore(tmp_path / "settings.json")
+    settings = Settings(download_dir=str(tmp_path))
+
+    seen_roots: list[Path] = []
+
+    def fake_locate(
+        settings_override: str | None = None,
+        *,
+        app_root: Path,
+        aria2c_override: str | None = None,
+    ) -> ToolStatus:
+        seen_roots.append(app_root)
+        return FFMPEG_TOOLS
+
+    monkeypatch.setattr("idm.gui.controller.locate_tools", fake_locate)
+
+    custom_root = tmp_path / "app_bundle"
+    ctrl = AppController(
+        win,  # type: ignore
+        mgr,  # type: ignore
+        store,
+        settings,
+        FFMPEG_TOOLS,
+        app_root=custom_root,
+    )
+    ctrl.on_recheck_tools_clicked()
+
+    msg = mgr.events.get(timeout=3.0)  # type: ignore[attr-defined]
+    assert seen_roots == [custom_root]
+    ctrl.handle_event(msg)
+    assert "Tools re-checked" in win.status_bar.last_status
+
+
+def test_controller_guards_invalid_download_dir_setting(tmp_path: Path) -> None:
+    win = FakeAppWindow(tmp_path)
+    mgr = FakeManager()
+    store = SettingsStore(tmp_path / "settings.json")
+    settings = Settings(download_dir="")
+    settings.download_dir = None  # type: ignore[assignment]
+
+    AppController(win, mgr, store, settings, FFMPEG_TOOLS)  # type: ignore
+    assert win.destination_panel.get_path() == Path.home() / "Downloads"
